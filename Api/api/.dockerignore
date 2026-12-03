@@ -1,0 +1,11 @@
+target/
+.mvn/
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+*.log
+HELP.md
+.git/
+.gitignore

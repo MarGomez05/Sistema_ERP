@@ -22,12 +22,14 @@ La documentación oficial del proyecto se mantiene en este README, en `Api/READM
 ```text
 Control_inventario/
 ├── README.md
+├── docker-compose.yml     # PostgreSQL + API + web (Nginx)
+├── .env.example           # Plantilla de variables para Docker
 ├── Api/
 │   ├── README.md          # Documentación del backend
-│   └── api/               # Proyecto Spring Boot (pom.xml aquí)
+│   └── api/               # Proyecto Spring Boot (pom.xml y Dockerfile aquí)
 ├── Base_datos/            # Esquema consolidado, MER y seeder de datos de prueba
 ├── Documentacion/         # Contrato de API y logo
-└── Web/                   # Cliente Angular
+└── Web/                   # Cliente Angular (Dockerfile y nginx.conf aquí)
 ```
 
 ## Stack
@@ -90,6 +92,49 @@ npm test -- --watch=false
 ```
 
 La guía completa del cliente web está en [`Web/README.md`](Web/README.md).
+
+## Despliegue con Docker
+
+El stack completo se levanta con Docker Compose:
+
+| Servicio | Imagen / build | Función |
+|---|---|---|
+| `db` | `postgres:16-alpine` | Base de datos con volumen persistente |
+| `api` | `Api/api/Dockerfile` | Spring Boot en el puerto interno `8080` |
+| `web` | `Web/Dockerfile` | Nginx publica Angular y enruta `/api` al backend |
+
+Pasos:
+
+```bash
+cp .env.example .env      # ajustar POSTGRES_PASSWORD y JWT_SECRET
+docker compose up -d --build
+docker compose ps
+```
+
+La aplicación queda disponible en `http://localhost` (o en `http://localhost:${WEB_PORT}` si se cambió el puerto). Flyway aplica las migraciones `V1`–`V6` automáticamente al arrancar el backend.
+
+Comandos útiles:
+
+```bash
+docker compose logs -f api          # seguir el arranque del backend
+docker compose down                 # detener el stack (conserva la base de datos)
+docker compose down -v              # detener y borrar el volumen de datos
+docker compose up -d --build api    # reconstruir solo el backend
+```
+
+Para cargar los datos de prueba (solo después de que el backend haya arrancado y aplicado las migraciones):
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < Base_datos/seeder.sql
+```
+
+Notas de producción:
+
+- Publicar el stack detrás de un proxy con HTTPS (por ejemplo, Nginx o Caddy en el host) apuntando al puerto `WEB_PORT`.
+- Cambiar `POSTGRES_PASSWORD` y `JWT_SECRET`; el valor de `.env.example` es solo una plantilla pública.
+- Respaldar el volumen `tamachihua-erp-db-data` (`pg_dump`) antes de actualizar.
+- El backend no se publica al exterior: el tráfico entra por Nginx y este enruta `/api`.
 
 ## Documentación
 
